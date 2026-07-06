@@ -1,0 +1,8 @@
+/target
+/relay-config.plist
+/hwconfig.plist
+/gsa.plist
+/keystore.plist
+/anisette_cache
+*.log
+.env

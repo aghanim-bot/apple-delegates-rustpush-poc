@@ -1,0 +1,18 @@
+[package]
+name = "apple-delegates-poc"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+anyhow = "1"
+base64 = "0.21"
+plist = "1.7"
+pretty_env_logger = "0.5"
+rpassword = "7"
+rustpush = { path = "vendor/rustpush", default-features = true, features = ["remote-anisette-v3"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["full"] }
+uuid = { version = "1", features = ["v4"] }
