@@ -41,6 +41,33 @@ pub struct RelayConfig {
 }
 
 impl RelayConfig {
+    /// Build an iOS-shaped config that does not use a registration relay.
+    ///
+    /// `generate_validation_data()` returns an empty blob for this config. The
+    /// delegate login path treats an empty blob as "omit X-Mme-Nas-Qualify".
+    /// This is useful for MobileMe-only experiments where Apple's server path
+    /// may still accept delegate login without NAS validation.
+    pub fn fake_ios(device_uuid: String, serial: String, udid: String) -> Self {
+        Self {
+            version: Versions {
+                software_build_id: "21G93".to_string(),
+                software_name: "iPhone OS".to_string(),
+                software_version: "17.6.1".to_string(),
+                serial_number: serial,
+                hardware_version: "iPhone14,5".to_string(),
+                unique_device_id: device_uuid.clone(),
+            },
+            icloud_ua: "com.apple.iCloudHelper/282 CFNetwork/1496.0.7 Darwin/23.5.0".to_string(),
+            aoskit_version: "com.apple.AOSKit/282 (com.apple.accountsd/113)".to_string(),
+            dev_uuid: device_uuid,
+            protocol_version: 1660,
+            host: String::new(),
+            code: String::new(),
+            beeper_token: None,
+            udid: Some(udid),
+        }
+    }
+
     pub async fn get_versions(host: &str, code: &str, beeper_token: &Option<String>) -> Result<Versions, PushError> {
         let mut data = REQWEST.post(format!("{}/api/v1/bridge/get-version-info", host))
             .bearer_auth(code)
@@ -145,6 +172,10 @@ impl OSConfig for RelayConfig {
     }
 
     async fn generate_validation_data(&self) -> Result<Vec<u8>, PushError> {
+        if self.host.is_empty() {
+            return Ok(Vec::new());
+        }
+
         let mut data = REQWEST.post(format!("{}/api/v1/bridge/get-validation-data", self.host))
             .bearer_auth(&self.code)
             .header("Content-Length", "0");

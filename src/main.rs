@@ -35,14 +35,25 @@ fn env_or_prompt(name: &str, prompt: &str) -> Result<String> {
     }
 }
 
-async fn load_or_create_relay_config(path: &PathBuf) -> Result<RelayConfig> {
+async fn load_or_create_config(path: &PathBuf) -> Result<RelayConfig> {
+    let relay_code = env::var("RUSTPUSH_RELAY_CODE")
+        .ok()
+        .filter(|v| !v.trim().is_empty());
+
+    if relay_code.is_none() && !path.exists() {
+        let device_uuid = Uuid::new_v4().to_string().to_uppercase();
+        let udid = Uuid::new_v4().simple().to_string().to_uppercase();
+        let serial = env::var("APPLE_SERIAL").unwrap_or_else(|_| "F2LZN0FAKE00".to_string());
+        return Ok(RelayConfig::fake_ios(device_uuid, serial, udid));
+    }
+
     if path.exists() {
         return plist::from_file(path).with_context(|| format!("reading {}", path.display()));
     }
 
     let host = env::var("RUSTPUSH_RELAY_HOST")
         .unwrap_or_else(|_| "https://registration-relay.beeper.com".to_string());
-    let code = env_or_prompt("RUSTPUSH_RELAY_CODE", "Registration relay code: ")?;
+    let code = relay_code.unwrap();
     let token = env::var("RUSTPUSH_BEEPER_TOKEN")
         .ok()
         .filter(|v| !v.trim().is_empty());
@@ -90,7 +101,7 @@ async fn main() -> Result<()> {
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("relay-config.plist"));
 
-    let config = load_or_create_relay_config(&config_path).await?;
+    let config = load_or_create_config(&config_path).await?;
     let aps_state = APSState::default();
     let client_info = config.get_gsa_config(&aps_state, false);
     let anisette = default_provider(client_info.clone(), PathBuf::from_str("anisette_cache")?);
@@ -115,31 +126,11 @@ async fn main() -> Result<()> {
         return Err(anyhow!("login completed but no PET token was returned"));
     }
 
-    let delegates = login_apple_delegates(
-        &account,
-        None,
-        &config,
-        &[LoginDelegate::IDS, LoginDelegate::MobileMe],
-    )
-    .await
-    .context("delegate login failed")?;
+    let delegates = login_apple_delegates(&account, None, &config, &[LoginDelegate::MobileMe])
+        .await
+        .context("delegate login failed")?;
 
     let mut out = Vec::new();
-    out.push(DelegateSummary {
-        service: "com.apple.private.ids",
-        present: delegates.ids.is_some(),
-        details: match delegates.ids {
-            Some(ids) if show_secrets => serde_json::json!({
-                "profile_id": ids.profile_id,
-                "auth_token": ids.auth_token,
-            }),
-            Some(ids) => serde_json::json!({
-                "profile_id": ids.profile_id,
-                "auth_token": "<redacted; rerun with --show-secrets>",
-            }),
-            None => serde_json::json!({}),
-        },
-    });
 
     out.push(DelegateSummary {
         service: "com.apple.mobileme",
